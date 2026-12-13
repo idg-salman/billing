@@ -1,0 +1,17 @@
+{
+  "_note": "Synthetic payer rules for demo purposes. In production these come from payer contracts / provider manuals and are reviewed quarterly.",
+  "SUNRISE HEALTH PLAN": {
+    "timely_filing_days": 90,
+    "appeal_window_days": 180,
+    "appeal_channel": "Provider portal > Claims > Dispute (level 1 appeal)",
+    "medical_records_required_for_necessity_appeals": true,
+    "corrected_claim_frequency_code": "7"
+  },
+  "_default": {
+    "timely_filing_days": 365,
+    "appeal_window_days": 120,
+    "appeal_channel": "Written appeal to payer appeals address",
+    "medical_records_required_for_necessity_appeals": true,
+    "corrected_claim_frequency_code": "7"
+  }
+}

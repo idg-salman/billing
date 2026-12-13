@@ -1,0 +1,5 @@
+{
+  "_note": "Stand-in for the practice management system's authorization log. Keyed by member ID + CPT (synthetic).",
+  "SHP448812|72148": {"auth_number": "AUTH-77120", "status": "approved", "units_approved": 1},
+  "SHP733016|29881": {"auth_number": "AUTH-80455", "status": "approved", "units_approved": 1}
+}

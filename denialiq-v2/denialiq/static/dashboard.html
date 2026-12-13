@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DenialIQ · Denial Worklist</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --panel: #ffffff; --ink: #14212b; --muted: #5d6b78; --line: #e2e7ec;
+    --brand: #0f6b5c; --brand-soft: #e3f2ef; --warn: #b45309; --warn-soft: #fdf1e2;
+    --bad: #b42318; --bad-soft: #fdeceb; --ok: #1d7a3c; --ok-soft: #e6f4ea; --info: #1f5fa8; --info-soft: #e7eff9;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 28px; background: var(--ink); color: #fff; }
+  .logo { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+  .logo span { color: #7fd3c3; }
+  header .sub { color: #a9b6c1; font-size: 13px; }
+  header .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; white-space: nowrap; }
+  header .pill { background: rgba(255,255,255,.1); color: #dfe7ee; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  main { padding: 22px 28px 40px; max-width: 1440px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .kpi .label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .kpi.alert .value { color: var(--warn); }
+  .grid3 { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px; margin-top: 14px; }
+  h2 { font-size: 13px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 82px; gap: 10px; align-items: center; margin: 7px 0; font-size: 13px; }
+  .bar-track { background: #eef1f4; border-radius: 4px; height: 10px; overflow: hidden; }
+  .bar { background: var(--brand); height: 100%; border-radius: 4px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .deadline { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .deadline:last-child { border: 0; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .toolbar { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; flex-wrap: wrap; }
+  .toolbar h2 { margin: 0 12px 0 0; }
+  .chip { border: 1px solid var(--line); background: var(--panel); padding: 5px 12px; border-radius: 999px;
+          font-size: 13px; cursor: pointer; color: var(--ink); }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+          border-radius: var(--radius); overflow: hidden; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 10px 12px;
+       background: #f9fafb; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f6faf9; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .p-high { color: var(--bad); background: var(--bad-soft); }
+  .p-medium { color: var(--warn); background: var(--warn-soft); }
+  .p-low { color: var(--muted); background: #eef1f4; }
+  .s-pending_approval { color: var(--warn); background: var(--warn-soft); }
+  .s-ready { color: var(--info); background: var(--info-soft); }
+  .s-approved { color: var(--brand); background: var(--brand-soft); }
+  .s-submitted, .s-resolved { color: var(--ok); background: var(--ok-soft); }
+  .s-rejected { color: var(--bad); background: var(--bad-soft); }
+  .q { font-size: 12px; font-weight: 600; color: var(--ink); background: #eef1f4; }
+  .conf { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: #e4e8ec; vertical-align: middle; margin-right: 6px; }
+  .conf i { display: block; height: 100%; border-radius: 3px; background: var(--brand); }
+  .repeat { color: var(--bad); font-size: 11px; font-weight: 700; margin-left: 6px; }
+  /* drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(20,33,43,.35); display: none; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%); background: var(--panel);
+            box-shadow: -10px 0 30px rgba(0,0,0,.15); transform: translateX(100%); transition: transform .2s ease;
+            display: flex; flex-direction: column; }
+  .open .scrim { display: block; }
+  .open .drawer { transform: none; }
+  .drawer-head { padding: 18px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: start; gap: 12px; }
+  .drawer-head h3 { margin: 0; font-size: 18px; }
+  .drawer-body { padding: 18px 22px; overflow: auto; flex: 1; }
+  .drawer-foot { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 13px; margin-bottom: 16px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .section { margin: 18px 0 6px; font-weight: 700; font-size: 13px; }
+  ol, ul { margin: 6px 0; padding-left: 20px; }
+  .trace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+  .trace span { background: #eef1f4; padding: 3px 8px; border-radius: 6px; }
+  .letter { white-space: pre-wrap; background: #fbfbf8; border: 1px solid var(--line); border-radius: 8px;
+            padding: 14px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; max-height: 360px; overflow: auto; }
+  .callout { background: var(--warn-soft); color: #7a3d06; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px; }
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel);
+           cursor: pointer; font-weight: 600; }
+  button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  button.danger { color: var(--bad); border-color: #f1c6c2; }
+  button.ghost { border: 0; background: none; font-size: 20px; padding: 0 4px; color: var(--muted); }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; }
+  .foot-note { flex: 1; min-width: 160px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 16px; display: flex; gap: 18px; flex-wrap: wrap; }
+  /* login */
+  .login { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; }
+  .login.show { display: flex; }
+  .login .card { width: 360px; padding: 26px; }
+  .login label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+  .err { color: var(--bad); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } .grid3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Denial<span>IQ</span></div>
+  <div class="sub">Denial worklist &amp; approvals</div>
+  <div class="spacer"></div>
+  <span class="pill" id="chain"><span class="dot"></span>Audit chain</span>
+  <span class="pill" id="who"></span>
+  <button class="ghost" style="color:#a9b6c1;font-size:13px" onclick="logout()">Sign out</button>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card kpi"><div class="label">Open denials</div><div class="value" id="k-open">–</div><div class="note" id="k-open-n"></div></div>
+    <div class="card kpi"><div class="label">Recoverable</div><div class="value" id="k-rec">–</div><div class="note">appeal, resubmit, rebill, recode</div></div>
+    <div class="card kpi alert"><div class="label">Awaiting approval</div><div class="value" id="k-pend">–</div><div class="note">human-in-the-loop</div></div>
+    <div class="card kpi alert"><div class="label">Appeals due ≤ 30 days</div><div class="value" id="k-due">–</div><div class="note" id="k-due-n"></div></div>
+    <div class="card kpi"><div class="label">Repeat denials</div><div class="value" id="k-rep">–</div><div class="note">same member + reason</div></div>
+  </section>
+
+  <section class="grid3">
+    <div class="card"><h2>Denied $ by work queue</h2><div id="queues"></div></div>
+    <div class="card"><h2>Top denial reasons</h2><div id="carcs"></div></div>
+    <div class="card"><h2>Appeal deadlines</h2><div id="deadlines"></div></div>
+  </section>
+
+  <div class="toolbar">
+    <h2>Worklist</h2>
+    <div id="filters"></div>
+  </div>
+  <table>
+    <thead><tr><th>Priority</th><th>Claim</th><th>Patient</th><th>Reason</th><th class="num">Denied</th>
+      <th>Queue</th><th>Confidence</th><th>Appeal by</th><th>Status</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+  </table>
+  <footer id="foot"></footer>
+</main>
+
+<div id="drawerWrap">
+  <div class="scrim" onclick="closeDrawer()"></div>
+  <aside class="drawer" aria-label="Claim detail">
+    <div class="drawer-head"><div style="flex:1"><h3 id="d-title"></h3><div id="d-sub" style="color:var(--muted);font-size:13px"></div></div>
+      <button class="ghost" onclick="closeDrawer()" aria-label="Close">×</button></div>
+    <div class="drawer-body" id="d-body"></div>
+    <div class="drawer-foot" id="d-foot"></div>
+  </aside>
+</div>
+
+<div class="login" id="login">
+  <form class="card" onsubmit="return signIn(event)">
+    <div class="logo" style="color:var(--ink);font-size:20px">Denial<span style="color:var(--brand)">IQ</span></div>
+    <div style="color:var(--muted);font-size:13px;margin-top:4px">Staff sign-in. Access to patient records is audit-logged.</div>
+    <label for="l-user">Your name</label><input id="l-user" required autocomplete="name">
+    <label for="l-token">API token</label><input id="l-token" type="password" required>
+    <div class="err" id="l-err"></div>
+    <button class="primary" style="width:100%;margin-top:6px">Sign in</button>
+  </form>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => "$" + Number(n || 0).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+const STATUS = {pending_approval: "Needs approval", ready: "Ready", approved: "Approved", submitted: "Submitted", resolved: "Resolved", rejected: "Rejected"};
+const QUEUE = {APPEAL: "Appeal", CORRECT_AND_RESUBMIT: "Correct & resubmit", ELIGIBILITY_REVIEW: "Eligibility review",
+  BILL_OTHER_PAYER: "Bill other payer", CODING_REVIEW: "Coding review", PATIENT_RESPONSIBILITY: "Patient responsibility",
+  WRITE_OFF_REVIEW: "Write-off review", HUMAN_REVIEW: "Specialist review"};
+let filter = "", current = null, asOf = new URLSearchParams(location.search).get("as_of");
+
+function session() { try { return JSON.parse(sessionStorage.getItem("diq") || "null"); } catch { return null; } }
+async function api(path, opts = {}) {
+  const s = session();
+  const res = await fetch(path, {...opts, headers: {"Authorization": "Bearer " + (s?.token || ""), "X-User": s?.user || "", "Content-Type": "application/json"}});
+  if (res.status === 401) { showLogin("Session expired or token invalid."); throw new Error("auth"); }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function showLogin(msg = "") { $("login").classList.add("show"); $("l-err").textContent = msg; }
+async function signIn(e) {
+  e.preventDefault();
+  try { sessionStorage.setItem("diq", JSON.stringify({user: $("l-user").value.trim(), token: $("l-token").value})); } catch {}
+  $("login").classList.remove("show");
+  await load();
+  return false;
+}
+function logout() { try { sessionStorage.removeItem("diq"); } catch {} showLogin(); }
+
+function bars(el, rows, label) {
+  if (!rows.length) { el.innerHTML = '<div class="empty">No data yet</div>'; return; }
+  const max = Math.max(...rows.map(r => r.amount || 0)) || 1;
+  el.innerHTML = rows.map(r => `<div class="bar-row"><div>${esc(label(r.key))} <span style="color:var(--muted)">(${r.claims})</span></div>
+    <div class="bar-track"><div class="bar" style="width:${(100 * (r.amount || 0) / max).toFixed(1)}%"></div></div>
+    <div class="num">${money(r.amount)}</div></div>`).join("");
+}
+
+async function load() {
+  if (!session()) return showLogin();
+  $("who").textContent = session().user;
+  const q = asOf ? "?as_of=" + asOf : "";
+  const [sum, chain] = await Promise.all([api("/api/summary" + q), api("/api/audit/verify")]);
+  $("chain").innerHTML = `<span class="dot" style="color:${chain.chain_valid ? "#5fd39a" : "#ff8a80"}"></span>Audit chain ${chain.chain_valid ? "verified" : "TAMPERED"} · ${chain.entries}`;
+  $("k-open").textContent = money(sum.open_amount);
+  $("k-open-n").textContent = `${sum.open_items} open of ${sum.decisions} triaged`;
+  $("k-rec").textContent = money(sum.recoverable_open_amount);
+  $("k-pend").textContent = sum.pending_approval;
+  $("k-due").textContent = sum.deadlines_due.length;
+  $("k-due-n").textContent = money(sum.deadlines_due.reduce((a, d) => a + d.denied_amount, 0)) + " at risk";
+  $("k-rep").textContent = sum.repeat_denials;
+  bars($("queues"), sum.by_queue, k => QUEUE[k] || k);
+  bars($("carcs"), sum.by_carc, k => k);
+  $("deadlines").innerHTML = sum.deadlines_due.length ? sum.deadlines_due.slice(0, 7).map(d =>
+    `<div class="deadline"><span class="mono">${esc(d.claim_id)}</span><span>${money(d.denied_amount)}</span>
+     <span class="pill ${d.days_left <= 7 ? "p-high" : "p-medium"}">${d.days_left < 0 ? "overdue" : d.days_left + " days"}</span></div>`).join("")
+    : '<div class="empty">No open appeals due in the next 30 days.</div>';
+  const counts = Object.fromEntries(sum.by_status.map(s => [s.key, s.claims]));
+  $("filters").innerHTML = [["", "All", sum.decisions], ...Object.keys(STATUS).map(k => [k, STATUS[k], counts[k] || 0])]
+    .map(([k, l, n]) => `<button class="chip ${filter === k ? "on" : ""}" onclick="setFilter('${k}')">${l} · ${n}</button>`).join(" ");
+  $("foot").innerHTML = `<span>${sum.remittances} remittance file(s)</span><span>Agent: ${sum.agent.llm_calls} model calls,
+    ${Number(sum.agent.tokens_in).toLocaleString()} tokens in / ${Number(sum.agent.tokens_out).toLocaleString()} out,
+    avg ${sum.agent.avg_latency_ms} ms per claim</span><span>As of ${esc(sum.as_of)}</span>`;
+  await loadRows();
+}
+function setFilter(k) { filter = k; load(); }
+
+async function loadRows() {
+  const rows = await api("/api/decisions" + (filter ? "?status=" + filter : ""));
+  $("rows").innerHTML = rows.length ? rows.map(r => `<tr onclick="openDrawer(${r.id})">
+    <td><span class="pill p-${esc(r.priority)}">${esc(r.priority)}</span></td>
+    <td class="mono">${esc(r.claim_id)}${r.repeat_denials ? `<span class="repeat" title="Denied for the same reason before">REPEAT ×${r.repeat_denials}</span>` : ""}</td>
+    <td>${esc(r.patient)}</td>
+    <td class="mono">${esc(r.group_code)}-${esc(r.carc)}</td>
+    <td class="num">${money(r.denied_amount)}</td>
+    <td><span class="pill q">${esc(QUEUE[r.queue] || r.queue)}</span></td>
+    <td><span class="conf"><i style="width:${Math.round(r.confidence * 100)}%"></i></span>${Math.round(r.confidence * 100)}%</td>
+    <td class="mono">${r.queue === "APPEAL" ? esc(r.appeal_deadline) : "–"}</td>
+    <td><span class="pill s-${esc(r.status)}">${esc(STATUS[r.status] || r.status)}</span></td></tr>`).join("")
+    : '<tr><td colspan="9" class="empty">Nothing here.</td></tr>';
+}
+
+async function openDrawer(id) {
+  const r = current = await api("/api/decisions/" + id);
+  $("d-title").innerHTML = `${esc(r.claim_id)} <span class="pill s-${esc(r.status)}" style="vertical-align:middle">${esc(STATUS[r.status])}</span>`;
+  $("d-sub").textContent = `${r.patient} · ${r.payer}`;
+  $("d-body").innerHTML = `
+    ${r.needs_approval && r.status === "pending_approval" ? `<div class="callout"><b>Approval required:</b> ${esc(r.approval_reasons.join("; "))}</div>` : ""}
+    <dl class="kv">
+      <dt>Member ID</dt><dd class="mono">${esc(r.member_id)}</dd>
+      <dt>Date of service</dt><dd class="mono">${esc(r.service_date)}</dd>
+      <dt>Billed / paid</dt><dd>${money(r.billed)} / ${money(r.paid)}</dd>
+      <dt>Denied</dt><dd><b>${money(r.denied_amount)}</b> · <span class="mono">${esc(r.group_code)}-${esc(r.carc)}</span></dd>
+      <dt>Routed to</dt><dd>${esc(QUEUE[r.queue] || r.queue)} · ${esc(r.priority)} priority</dd>
+      <dt>Confidence</dt><dd>${Math.round(r.confidence * 100)}%</dd>
+      ${r.queue === "APPEAL" ? `<dt>Appeal deadline</dt><dd class="mono">${esc(r.appeal_deadline)}</dd>` : ""}
+      ${r.repeat_denials ? `<dt>History</dt><dd style="color:var(--bad)">Denied ${r.repeat_denials}× before for the same reason. Check for a root cause.</dd>` : ""}
+      ${r.reviewer ? `<dt>Reviewed by</dt><dd>${esc(r.reviewer)} · ${esc(r.reviewed_at)}${r.review_note ? " · “" + esc(r.review_note) + "”" : ""}</dd>` : ""}
+    </dl>
+    <div class="section">Agent rationale</div><div>${esc(r.rationale)}</div>
+    <div class="section">Next steps</div><ol>${r.next_steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+    <div class="section">Agent trace</div>
+    <div class="trace">${r.tools_used.map(t => `<span class="mono">${esc(t)}</span>`).join("→")}
+      <span style="background:none;color:var(--muted)">${esc(r.provider)} · ${r.llm_calls} calls · ${r.latency_ms} ms</span></div>
+    ${r.appeal_letter ? `<div class="section">Draft appeal letter</div><div class="letter">${esc(r.appeal_letter)}</div>` : ""}`;
+  const acts = {pending_approval: [["approve", "Approve", "primary"], ["reject", "Reject", "danger"]],
+    ready: [["submit", r.queue === "APPEAL" ? "Mark appeal submitted" : "Mark worked", "primary"], ["reject", "Reject", "danger"]],
+    approved: [["submit", r.queue === "APPEAL" ? "Mark appeal submitted" : "Mark worked", "primary"], ["reject", "Reject", "danger"]],
+    submitted: [["resolve", "Mark resolved", "primary"]]}[r.status] || [];
+  $("d-foot").innerHTML = acts.length ? `<input class="foot-note" id="d-note" placeholder="Note (optional)">` +
+    acts.map(([a, l, c]) => `<button class="${c}" onclick="act('${a}')">${l}</button>`).join("") : `<span style="color:var(--muted)">No further actions.</span>`;
+  document.body.classList.add("open");
+}
+function closeDrawer() { document.body.classList.remove("open"); current = null; }
+async function act(action) {
+  try {
+    await api(`/api/decisions/${current.id}/${action}`, {method: "POST", body: JSON.stringify({note: $("d-note")?.value || ""})});
+    const id = current.id; await load(); await openDrawer(id);
+  } catch (e) { if (e.message !== "auth") alert(e.message); }
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+load().catch(e => { if (e.message !== "auth") console.error(e); });
+setInterval(() => { if (session() && !current) load().catch(() => {}); }, 30000);
+</script>
+</body>
+</html>

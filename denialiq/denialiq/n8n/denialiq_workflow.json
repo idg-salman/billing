@@ -1,0 +1,536 @@
+{
+  "name": "DenialIQ - 835 denial triage pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "name": "Every 30 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "protocol": "sftp",
+        "operation": "list",
+        "path": "/outbound/835"
+      },
+      "name": "List 835 files (clearinghouse SFTP)",
+      "type": "n8n-nodes-base.ftp",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.name }}",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              },
+              "rightValue": ".835"
+            },
+            {
+              "leftValue": "={{ $json.type }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "-"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Only new .835 files",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "protocol": "sftp",
+        "operation": "download",
+        "path": "={{ $json.path }}",
+        "binaryPropertyName": "data"
+      },
+      "name": "Download 835",
+      "type": "n8n-nodes-base.ftp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "edi",
+        "options": {}
+      },
+      "name": "Read as text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.edi }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $env.DENIALIQ_WEBHOOK_SECRET }}",
+        "encoding": "hex"
+      },
+      "name": "Sign payload (HMAC-SHA256)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DENIALIQ_URL }}/webhook/835",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-DenialIQ-Signature",
+              "value": "=sha256={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.edi }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "DenialIQ agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "decisions",
+        "include": "selectedOtherFields",
+        "fieldsToInclude": "run_id, payer",
+        "options": {}
+      },
+      "name": "One item per decision",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.DENIALIQ_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Denials"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "name": "Log to worklist sheet (de-identified)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1800,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.requires_human_approval }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Needs approval"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.queue }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "APPEAL"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Appeal ready"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.queue }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "HUMAN_REVIEW"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Human review"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Route by outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#rcm-approvals"
+        },
+        "text": "=*DenialIQ* | {{ $json.queue }} | {{ $json.priority }} priority\nClaim {{ $json.claim_ref }} (run {{ $json.run_id }}) | {{ $json.primary_group }}-{{ $json.primary_carc }} | ${{ $json.denied_amount }}\n{{ $json.rationale }}\n{{ $json.requires_human_approval ? ':warning: Needs approval: ' + $json.approval_reasons.join(', ') : '' }}\n_De-identified. Open the secure worklist for patient details._",
+        "otherOptions": {}
+      },
+      "name": "Slack #rcm-approvals",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#rcm-appeals"
+        },
+        "text": "=*DenialIQ* | {{ $json.queue }} | {{ $json.priority }} priority\nClaim {{ $json.claim_ref }} (run {{ $json.run_id }}) | {{ $json.primary_group }}-{{ $json.primary_carc }} | ${{ $json.denied_amount }}\n{{ $json.rationale }}\n{{ $json.requires_human_approval ? ':warning: Needs approval: ' + $json.approval_reasons.join(', ') : '' }}\n_De-identified. Open the secure worklist for patient details._",
+        "otherOptions": {}
+      },
+      "name": "Slack #rcm-appeals",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#rcm-escalations"
+        },
+        "text": "=*DenialIQ* | {{ $json.queue }} | {{ $json.priority }} priority\nClaim {{ $json.claim_ref }} (run {{ $json.run_id }}) | {{ $json.primary_group }}-{{ $json.primary_carc }} | ${{ $json.denied_amount }}\n{{ $json.rationale }}\n{{ $json.requires_human_approval ? ':warning: Needs approval: ' + $json.approval_reasons.join(', ') : '' }}\n_De-identified. Open the secure worklist for patient details._",
+        "otherOptions": {}
+      },
+      "name": "Slack #rcm-escalations",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        460
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "No notification needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "protocol": "sftp",
+        "operation": "rename",
+        "oldPath": "={{ $('Download 835').item.json.path }}",
+        "newPath": "=/archive/835/{{ $('Download 835').item.json.name }}",
+        "options": {
+          "createDirectories": true
+        }
+      },
+      "name": "Archive processed file",
+      "type": "n8n-nodes-base.ftp",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#rcm-automation-alerts"
+        },
+        "text": "=:rotating_light: DenialIQ webhook failed for an 835 file after 3 retries. File left in place for the next run. Error: {{ $json.error?.message || 'unknown' }}",
+        "otherOptions": {}
+      },
+      "name": "Alert: agent call failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Every 30 min": {
+      "main": [
+        [
+          {
+            "node": "List 835 files (clearinghouse SFTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List 835 files (clearinghouse SFTP)": {
+      "main": [
+        [
+          {
+            "node": "Only new .835 files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only new .835 files": {
+      "main": [
+        [
+          {
+            "node": "Download 835",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download 835": {
+      "main": [
+        [
+          {
+            "node": "Read as text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read as text": {
+      "main": [
+        [
+          {
+            "node": "Sign payload (HMAC-SHA256)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign payload (HMAC-SHA256)": {
+      "main": [
+        [
+          {
+            "node": "DenialIQ agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DenialIQ agent": {
+      "main": [
+        [
+          {
+            "node": "One item per decision",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Archive processed file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per decision": {
+      "main": [
+        [
+          {
+            "node": "Log to worklist sheet (de-identified)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by outcome": {
+      "main": [
+        [
+          {
+            "node": "Slack #rcm-approvals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack #rcm-appeals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack #rcm-escalations",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No notification needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "active": false,
+  "meta": {
+    "notes": "Credentials (SFTP, Google Sheets, Slack) must be added after import. Set env vars DENIALIQ_URL, DENIALIQ_WEBHOOK_SECRET, DENIALIQ_SHEET_ID. Successful executions are not saved, so 835 contents (PHI) do not persist in n8n's execution history."
+  }
+}

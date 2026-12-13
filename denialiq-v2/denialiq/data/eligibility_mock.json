@@ -1,0 +1,11 @@
+{
+  "_note": "Stand-in for a real-time X12 270/271 eligibility check through the clearinghouse. Keys are member IDs (synthetic).",
+  "SHP448812": {"active_on_service_date": true, "plan": "SUNRISE GOLD HMO", "other_coverage": null},
+  "SHP551204": {"active_on_service_date": true, "plan": "SUNRISE GOLD HMO", "other_coverage": null},
+  "SHP220019": {"active_on_service_date": false, "plan": "SUNRISE SILVER PPO", "other_coverage": "BLUE MERIDIAN PPO"},
+  "SHP390077": {"active_on_service_date": true, "plan": "SUNRISE SILVER PPO", "other_coverage": null},
+  "SHP617730": {"active_on_service_date": true, "plan": "SUNRISE GOLD HMO", "other_coverage": null},
+  "SHP104455": {"active_on_service_date": true, "plan": "SUNRISE SILVER PPO", "other_coverage": null},
+  "SHP880312": {"active_on_service_date": true, "plan": "SUNRISE GOLD HMO", "other_coverage": null},
+  "SHP733016": {"active_on_service_date": true, "plan": "SUNRISE GOLD HMO", "other_coverage": null}
+}
